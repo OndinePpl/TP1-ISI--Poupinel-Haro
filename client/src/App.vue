@@ -10,11 +10,6 @@ const tracks = ref([
   }
 ])
 
-// États de l'étape 1
-const inputTitle = ref('')
-const inputUrl = ref('')
-const selectedFile = ref(null)
-const addMode = ref('link')
 
 // Nouveaux états de l'étape 2
 const audioPlayer = ref(null)
@@ -34,13 +29,6 @@ const repeatLabels = {
 
 // Morceau actuellement sélectionné (calculé automatiquement selon currentIndex)
 const currentTrack = computed(() => tracks.value[currentIndex.value] || null)
-
-function handleFileChange(event) {
-  selectedFile.value = event.target.files[0]
-  if (selectedFile.value && !inputTitle.value) {
-    inputTitle.value = selectedFile.value.name
-  }
-}
 
 function addTrack() {
   if (addMode.value === 'link' && inputUrl.value) {
@@ -170,11 +158,21 @@ async function handleTrackEnded() {
     }
   }
 }
+function handleAddTrack(newTrack) {
+  tracks.value.push(newTrack)
+  currentTime.value = 0
+  duration.value = 0
+}
 </script>
 
 <template>
   <div id="app">
     <h1>🎵 Ma Boîte Musicale</h1>
+
+    <nav class="nav-bar">
+      <RouterLink to="/">Lecteur &amp; Playlist</RouterLink>
+      <RouterLink to="/add">Ajouter un titre</RouterLink>
+    </nav>
 
     <!-- Lecteur audio sans l'attribut controls -->
     <audio
@@ -204,55 +202,29 @@ async function handleTrackEnded() {
           Mode : {{ repeatLabels[repeatMode] }}
         </button>
       </div>
+
       <div v-if="currentTrack" class="progress-box">
-      <span>{{ formatTime(currentTime) }}</span>
-      <input
-        type="range"
-        min="0"
-        :max="duration || 0"
-        step="0.1"
-        :value="currentTime"
-        :disabled="!duration"
-        @input="handleSeek"
-      />
-      <span>{{ formatTime(duration) }}</span>
-    </div>
+        <span>{{ formatTime(currentTime) }}</span>
+        <input
+          type="range"
+          min="0"
+          :max="duration || 0"
+          step="0.1"
+          :value="currentTime"
+          :disabled="!duration"
+          @input="handleSeek"
+        />
+        <span>{{ formatTime(duration) }}</span>
+      </div>
     </section>
 
-    <!-- Formulaire d'ajout (Étape 1) -->
-    <section class="add-form">
-      <h2>Ajouter un titre</h2>
-      <div>
-        <label><input type="radio" v-model="addMode" value="link" /> Lien URL</label>
-        <label><input type="radio" v-model="addMode" value="file" /> Fichier local</label>
-      </div>
-      <div>
-        <input type="text" v-model="inputTitle" placeholder="Nom du titre (laisser vide pour auto)" />
-      </div>
-      <div v-if="addMode === 'link'">
-        <input type="url" v-model="inputUrl" placeholder="https://exemple.com/audio.mp3" />
-      </div>
-      <div v-else>
-        <input type="file" accept="audio/*" @change="handleFileChange" />
-      </div>
-
-      <button @click="addTrack">Ajouter à la playlist</button>
-    </section>
-
-    <!-- Liste interactive -->
-    <section class="playlist">
-      <h2>Liste de lecture</h2>
-      <ul>
-        <li
-          v-for="(track, index) in tracks"
-          :key="index"
-          @click="playTrackAt(index, true)"
-          :class="{ active: index === currentIndex }"
-        >
-          <strong>{{ track.title }}</strong> ({{ track.type }})
-        </li>
-      </ul>
-    </section>
+    <!-- Vue active selon l'URL -->
+    <RouterView
+      :tracks="tracks"
+      :current-index="currentIndex"
+      @select-track="(index) => playTrackAt(index, true)"
+      @add-track="handleAddTrack"
+    />
   </div>
 </template>
 
@@ -286,5 +258,23 @@ section {
 .progress-box input[type="range"] {
   flex: 1;
   cursor: pointer;
+}
+.nav-bar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.nav-bar a {
+  text-decoration: none;
+  padding: 6px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  color: inherit;
+}
+
+.nav-bar a.router-link-active {
+  background-color: #eef;
+  font-weight: bold;
 }
 </style>
