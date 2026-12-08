@@ -34,16 +34,35 @@ const emit = defineEmits(['select-track'])
 section {
   margin-bottom: 20px;
   padding: 15px;
-  border: 1px solid #ccc;
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
 }
+
+.playlist ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
 .playlist li {
   cursor: pointer;
-  padding: 6px;
-  border-radius: 4px;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  color: #f4f4f5;
+  background-color: rgba(255, 255, 255, 0.04);
+  transition: background-color 0.15s ease;
 }
-.playlist li.active {
-  background-color: #eef;
+
+.playlist li:hover {
+  background-color: rgba(139, 92, 246, 0.25);
+  color: #ffffff;
+}
+
+.playlist li.active,
+.playlist li.active:hover {
+  background-color: #6d28d9;
+  color: #ffffff;
   font-weight: bold;
 }
 </style>

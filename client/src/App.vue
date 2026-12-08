@@ -1,17 +1,7 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 
-// Liste existante de l'étape 1
-const tracks = ref([
-  {
-    title: 'Exemple de musique en ligne',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
-    type: 'link'
-  }
-])
-
-
-// Nouveaux états de l'étape 2
+const tracks = ref([])
 const audioPlayer = ref(null)
 const currentIndex = ref(0)
 const isPlaying = ref(false)
@@ -27,41 +17,55 @@ const repeatLabels = {
   none: '➡ Aucun'
 }
 
-// Morceau actuellement sélectionné (calculé automatiquement selon currentIndex)
 const currentTrack = computed(() => tracks.value[currentIndex.value] || null)
 
-function addTrack() {
-  if (addMode.value === 'link' && inputUrl.value) {
-    tracks.value.push({
-      title: inputTitle.value || 'Sans titre',
-      url: inputUrl.value,
-      type: 'link'
-    })
-    inputUrl.value = ''
-  } else if (addMode.value === 'file' && selectedFile.value) {
-    const localUrl = URL.createObjectURL(selectedFile.value)
-    tracks.value.push({
-      title: inputTitle.value || selectedFile.value.name,
-      url: localUrl,
-      type: 'file'
-    })
-    selectedFile.value = null
+async function fetchTracks() {
+  try {
+    const response = await fetch('http://localhost:3000/api/tracks')
+    if (!response.ok) return
+    tracks.value = await response.json()
+  } catch (err) {
+    console.error('Erreur chargement playlist :', err)
   }
-  currentTime.value = 0
-  duration.value = 0
-  inputTitle.value = ''
 }
 
-// Charge le morceau à l'index demandé et lance la lecture si souhaité
+onMounted(() => {
+  fetchTracks()
+})
+
+watch(currentTrack, async (newTrack) => {
+  currentTime.value = 0
+  duration.value = 0
+
+  if (!newTrack || !newTrack.url) {
+    isPlaying.value = false
+    return
+  }
+
+  await nextTick()
+
+  if (audioPlayer.value) {
+    audioPlayer.value.currentTime = 0
+    audioPlayer.value.load()
+    try {
+      await audioPlayer.value.play()
+      isPlaying.value = true
+    } catch {
+      isPlaying.value = false
+    }
+  }
+})
+
 async function playTrackAt(index, autoPlay = true) {
   if (tracks.value.length === 0) return
+
+  const sameIndex = currentIndex.value === index
   currentIndex.value = index
 
-  if (!audioPlayer.value) return
-  // load() force le rechargement de la nouvelle source avant play()
-  audioPlayer.value.load()
-
-  if (autoPlay) {
+  // Si l'index est déjà sélectionné (ex. répétition du même titre), on relance explicitement
+  if (sameIndex && audioPlayer.value && autoPlay) {
+    currentTime.value = 0
+    audioPlayer.value.currentTime = 0
     try {
       await audioPlayer.value.play()
       isPlaying.value = true
@@ -90,13 +94,13 @@ async function togglePlay() {
 function nextTrack() {
   if (tracks.value.length === 0) return
   const nextIdx = (currentIndex.value + 1) % tracks.value.length
-  playTrackAt(nextIdx, isPlaying.value || true)
+  playTrackAt(nextIdx, true)
 }
 
 function prevTrack() {
   if (tracks.value.length === 0) return
   const prevIdx = (currentIndex.value - 1 + tracks.value.length) % tracks.value.length
-  playTrackAt(prevIdx, isPlaying.value || true)
+  playTrackAt(prevIdx, true)
 }
 
 function formatTime(seconds) {
@@ -139,29 +143,39 @@ async function handleTrackEnded() {
   if (tracks.value.length === 0) return
 
   if (repeatMode.value === 'track') {
-    // Rejoue le morceau actuel depuis le début
     await playTrackAt(currentIndex.value, true)
   } else if (repeatMode.value === 'list') {
-    // Passe au suivant, et boucle au début après le dernier
     const nextIdx = (currentIndex.value + 1) % tracks.value.length
     await playTrackAt(nextIdx, true)
+  } else if (currentIndex.value < tracks.value.length - 1) {
+    await playTrackAt(currentIndex.value + 1, true)
   } else {
-    // Mode 'none' : avance jusqu'à la fin de la liste, puis stoppe
-    if (currentIndex.value < tracks.value.length - 1) {
-      await playTrackAt(currentIndex.value + 1, true)
-    } else {
-      isPlaying.value = false
-      if (audioPlayer.value) {
-        audioPlayer.value.currentTime = 0
-      }
-      currentTime.value = 0
+    isPlaying.value = false
+    if (audioPlayer.value) {
+      audioPlayer.value.currentTime = 0
     }
+    currentTime.value = 0
   }
 }
-function handleAddTrack(newTrack) {
-  tracks.value.push(newTrack)
-  currentTime.value = 0
-  duration.value = 0
+
+async function handleAddTrack(newTrack) {
+  try {
+    const response = await fetch('http://localhost:3000/api/tracks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newTrack)
+    })
+
+    if (!response.ok) {
+      console.error("Le serveur a refusé l'ajout :", response.status)
+      return
+    }
+
+    const createdTrack = await response.json()
+    tracks.value.push(createdTrack)
+  } catch (err) {
+    console.error("Erreur réseau lors de l'ajout :", err)
+  }
 }
 </script>
 
@@ -174,10 +188,10 @@ function handleAddTrack(newTrack) {
       <RouterLink to="/add">Ajouter un titre</RouterLink>
     </nav>
 
-    <!-- Lecteur audio sans l'attribut controls -->
     <audio
+      v-if="currentTrack && currentTrack.url"
       ref="audioPlayer"
-      :src="currentTrack ? currentTrack.url : ''"
+      :src="currentTrack.url"
       @play="isPlaying = true"
       @pause="isPlaying = false"
       @timeupdate="handleTimeUpdate"
@@ -218,7 +232,6 @@ function handleAddTrack(newTrack) {
       </div>
     </section>
 
-    <!-- Vue active selon l'URL -->
     <RouterView
       :tracks="tracks"
       :current-index="currentIndex"
@@ -229,36 +242,27 @@ function handleAddTrack(newTrack) {
 </template>
 
 <style scoped>
-#app {
+:global(body) {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #09090b 0%, #1a0b2e 55%, #2e1065 100%);
+  color: #f4f4f5;
   font-family: Arial, sans-serif;
-  max-width: 600px;
-  margin: 20px auto;
-  padding: 20px;
 }
+
+#app {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
 section {
   margin-bottom: 20px;
   padding: 15px;
-  border: 1px solid #ccc;
+  border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 8px;
 }
-.controls {
-  display: flex;
-  gap: 10px;
-}
-.playlist li {
-  cursor: pointer;
-  padding: 6px;
-  border-radius: 4px;
-}
-.playlist li.active {
-  background-color: #eef;
-  font-weight: bold;
-}
 
-.progress-box input[type="range"] {
-  flex: 1;
-  cursor: pointer;
-}
 .nav-bar {
   display: flex;
   gap: 12px;
@@ -266,15 +270,59 @@ section {
 }
 
 .nav-bar a {
-  text-decoration: none;
-  padding: 6px 12px;
-  border: 1px solid #ccc;
+  display: inline-block;
+  padding: 8px 14px;
   border-radius: 6px;
-  color: inherit;
+  text-decoration: none;
+  background-color: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #f4f4f5;
+}
+
+.nav-bar a:hover {
+  background-color: rgba(255, 255, 255, 0.14);
 }
 
 .nav-bar a.router-link-active {
-  background-color: #eef;
+  background-color: #6d28d9;
+  border-color: #a78bfa;
+  color: #ffffff;
   font-weight: bold;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.controls button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #f4f4f5;
+  cursor: pointer;
+}
+
+.controls button:hover:not(:disabled) {
+  background-color: rgba(139, 92, 246, 0.35);
+}
+
+.controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.progress-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.progress-box input[type="range"] {
+  flex: 1;
+  cursor: pointer;
 }
 </style>
