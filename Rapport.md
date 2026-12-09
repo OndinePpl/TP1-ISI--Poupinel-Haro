@@ -1,9 +1,8 @@
 # Compte Rendu TP Jukebox
 
 ## Groupe
-- Nom Prénom
-- Nom Prénom
-- Nom Prénom (optionnel)
+- Haro Ewan
+- Poupinel Ondine
 
 ## Choix de conception et de réalisation
 
