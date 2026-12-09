@@ -7,10 +7,9 @@ const currentIndex = ref(0)
 const isPlaying = ref(false)
 const currentTime = ref(0)
 const duration = ref(0)
+const statusMessage = ref('')
 
-// Modes possibles : 'list' | 'track' | 'none'
 const repeatMode = ref('list')
-
 const repeatLabels = {
   list: 'Liste',
   track: 'Titre',
@@ -59,11 +58,10 @@ watch(currentTrack, async (newTrack) => {
 async function playTrackAt(index, autoPlay = true) {
   if (tracks.value.length === 0) return
 
-  const sameIndex = currentIndex.value === index
+  const sameTrack = currentIndex.value === index
   currentIndex.value = index
 
-  // Si l'index est déjà sélectionné (ex. répétition du même titre), on relance explicitement
-  if (sameIndex && audioPlayer.value && autoPlay) {
+  if (sameTrack && audioPlayer.value && autoPlay) {
     currentTime.value = 0
     audioPlayer.value.currentTime = 0
     try {
@@ -93,7 +91,7 @@ async function togglePlay() {
 
 function nextTrack() {
   if (tracks.value.length === 0) return
-  const nextIdx = (currentIndex.value + 1) % tracks.value.length
+ const nextIdx = (currentIndex.value + 1) % tracks.value.length
   playTrackAt(nextIdx, true)
 }
 
@@ -158,7 +156,10 @@ async function handleTrackEnded() {
   }
 }
 
+// Prend @add-track de addtrackVIew
 async function handleAddTrack(newTrack) {
+  statusMessage.value = ''
+
   try {
     const response = await fetch('http://localhost:3000/api/tracks', {
       method: 'POST',
@@ -167,14 +168,16 @@ async function handleAddTrack(newTrack) {
     })
 
     if (!response.ok) {
-      console.error("Le serveur a refusé l'ajout :", response.status)
+      statusMessage.value = "Erreur lors de l'ajout sur le serveur."
       return
     }
 
     const createdTrack = await response.json()
     tracks.value.push(createdTrack)
+    statusMessage.value = `Ajouté : ${createdTrack.title}`
   } catch (err) {
     console.error("Erreur réseau lors de l'ajout :", err)
+    statusMessage.value = 'Serveur Express inaccessible (port 3000).'
   }
 }
 </script>
@@ -183,6 +186,7 @@ async function handleAddTrack(newTrack) {
   <div id="app">
     <h1>🎵 Ma Boîte Musicale</h1>
 
+    <!--change l'URL -->
     <nav class="nav-bar">
       <RouterLink to="/">Lecteur &amp; Playlist</RouterLink>
       <RouterLink to="/add">Ajouter un titre</RouterLink>
@@ -232,6 +236,9 @@ async function handleAddTrack(newTrack) {
       </div>
     </section>
 
+    <p v-if="statusMessage" class="status-msg">{{ statusMessage }}</p>
+
+    <!-- affiche HomeView ou AddTrackView -->
     <RouterView
       :tracks="tracks"
       :current-index="currentIndex"
@@ -242,6 +249,7 @@ async function handleAddTrack(newTrack) {
 </template>
 
 <style scoped>
+/* Pour appliquer sur toute la page */
 :global(body) {
   margin: 0;
   min-height: 100vh;
@@ -324,5 +332,11 @@ section {
 .progress-box input[type="range"] {
   flex: 1;
   cursor: pointer;
+}
+
+.status-msg {
+  margin: 0 0 16px;
+  color: #ddd6fe;
+  font-size: 0.95rem;
 }
 </style>

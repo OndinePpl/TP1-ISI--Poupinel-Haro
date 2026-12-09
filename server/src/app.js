@@ -8,11 +8,7 @@ const storage = {
     data: [],
 };
 
-fs.readFile(FILE_NAME, 'utf8', (err, data) => {
-    if (!err) {
-        storage.data = JSON.parse(data);
-    }
-});
+fs.readFile(FILE_NAME, 'utf8', (err, data) => { if (!err) storage.data = JSON.parse(data); });
 
 const app = express()
     .use(express.json())
